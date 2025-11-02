@@ -1,0 +1,239 @@
+🧭 Azure RBAC & AD Group Setup Guide (with Example Values)
+
+This document explains how you created Azure AD groups, users, and role assignments in your tenant —
+harshavardhandevops63gmail.onmicrosoft.com — and subscription ID
+3c7894b8-ecba-4335-88a2-7472edc5b1d6.
+
+It helps new joiners repeat the same process safely in your environment or recreate it in another tenant.
+
+⚙️ Prerequisites
+
+Install Azure CLI
+👉 Install Guide
+
+Login to Azure
+
+az login
+
+
+Check active subscription
+
+az account show --query id -o tsv
+
+
+✅ Example (your case):
+
+3c7894b8-ecba-4335-88a2-7472edc5b1d6
+
+
+Ensure your account has Global Administrator or Privileged Role Administrator access in Azure AD.
+
+🏗️ Step 1 – Create Resource Group
+az group create --name TestRG --location eastus
+
+
+Creates a resource group TestRG in East US.
+
+All permissions will be scoped here.
+
+👥 Step 2 – Create Azure AD Groups
+az ad group create --display-name "AdminGroup" --mail-nickname "AdminGroup"
+az ad group create --display-name "OwnerGroup" --mail-nickname "OwnerGroup"
+az ad group create --display-name "ReadWriteGroup" --mail-nickname "ReadWriteGroup"
+az ad group create --display-name "ReadOnlyGroup" --mail-nickname "ReadOnlyGroup"
+
+Group	Purpose
+AdminGroup	Full root-like access
+OwnerGroup	Create, read, update, delete
+ReadWriteGroup	Read & write, but not delete
+ReadOnlyGroup	Read-only
+👤 Step 3 – Create Users
+# 1️⃣ Admin User
+az ad user create \
+  --display-name "Admin User" \
+  --user-principal-name adminuser@harshavardhandevops63gmail.onmicrosoft.com \
+  --password "Admin@123!"
+
+# 2️⃣ Owner User
+az ad user create \
+  --display-name "Owner User" \
+  --user-principal-name owneruser@harshavardhandevops63gmail.onmicrosoft.com \
+  --password "Owner@123!"
+
+# 3️⃣ ReadWrite User
+az ad user create \
+  --display-name "RW User" \
+  --user-principal-name rwuser@harshavardhandevops63gmail.onmicrosoft.com \
+  --password "Secure@5678!"
+
+# 4️⃣ ReadOnly User
+az ad user create \
+  --display-name "Read User" \
+  --user-principal-name readuser@harshavardhandevops63gmail.onmicrosoft.com \
+  --password "Read@123!"
+
+
+✅ Each user represents a different level of access for testing.
+
+🧩 Step 4 – Add Users to Groups
+# Admin user → AdminGroup
+az ad group member add \
+  --group "AdminGroup" \
+  --member-id $(az ad user show --id adminuser@harshavardhandevops63gmail.onmicrosoft.com --query id -o tsv)
+
+# Owner user → OwnerGroup
+az ad group member add \
+  --group "OwnerGroup" \
+  --member-id $(az ad user show --id owneruser@harshavardhandevops63gmail.onmicrosoft.com --query id -o tsv)
+
+# ReadWrite user → ReadWriteGroup
+az ad group member add \
+  --group "ReadWriteGroup" \
+  --member-id $(az ad user show --id rwuser@harshavardhandevops63gmail.onmicrosoft.com --query id -o tsv)
+
+# ReadOnly user → ReadOnlyGroup
+az ad group member add \
+  --group "ReadOnlyGroup" \
+  --member-id $(az ad user show --id readuser@harshavardhandevops63gmail.onmicrosoft.com --query id -o tsv)
+
+🔍 Step 5 – Verify Group Memberships
+az ad group member list --group "AdminGroup" --query "[].displayName" -o table
+az ad group member list --group "OwnerGroup" --query "[].displayName" -o table
+az ad group member list --group "ReadWriteGroup" --query "[].displayName" -o table
+az ad group member list --group "ReadOnlyGroup" --query "[].displayName" -o table
+
+
+✅ You should see:
+
+Admin User
+Owner User
+RW User
+Read User
+
+🧱 Step 6 – Create Custom ReadWrite Role
+
+Create a file named readwrite.json:
+
+cat <<EOF > readwrite.json
+{
+  "Name": "ReadWriteRole",
+  "IsCustom": true,
+  "Description": "Can read and write but not delete",
+  "Actions": [
+    "Microsoft.Resources/subscriptions/resourceGroups/read",
+    "Microsoft.Resources/deployments/*",
+    "Microsoft.Compute/*/read",
+    "Microsoft.Compute/*/write",
+    "Microsoft.Network/*/read",
+    "Microsoft.Network/*/write",
+    "Microsoft.Storage/*/read",
+    "Microsoft.Storage/*/write"
+  ],
+  "NotActions": [
+    "Microsoft.Compute/*/delete",
+    "Microsoft.Network/*/delete",
+    "Microsoft.Storage/*/delete"
+  ],
+  "AssignableScopes": [
+    "/subscriptions/3c7894b8-ecba-4335-88a2-7472edc5b1d6/resourceGroups/TestRG"
+  ]
+}
+EOF
+
+
+Then create the role:
+
+az role definition create --role-definition readwrite.json
+
+
+✅ This adds a custom role named ReadWriteRole scoped only to your TestRG resource group.
+
+🧩 Step 7 – Get Group IDs
+az ad group show --group AdminGroup --query id -o tsv
+az ad group show --group OwnerGroup --query id -o tsv
+az ad group show --group ReadWriteGroup --query id -o tsv
+az ad group show --group ReadOnlyGroup --query id -o tsv
+
+
+Example output from your setup:
+
+Group	Example Object ID
+AdminGroup	4186ac78-6762-4c5d-bbf2-3b9f5fdb847b
+OwnerGroup	c3151251-9ced-4750-b4b1-c126ac0b77e3
+ReadWriteGroup	cdb797e9-45b7-4ccb-870f-cd54801691e8
+ReadOnlyGroup	abd53b8e-d162-46ef-b1a8-e1e1409bd3eb
+🔐 Step 8 – Assign Roles to Groups
+# AdminGroup — Full Owner rights
+az role assignment create \
+  --assignee 4186ac78-6762-4c5d-bbf2-3b9f5fdb847b \
+  --role "Owner" \
+  --scope /subscriptions/3c7894b8-ecba-4335-88a2-7472edc5b1d6/resourceGroups/TestRG
+
+# OwnerGroup — Contributor
+az role assignment create \
+  --assignee c3151251-9ced-4750-b4b1-c126ac0b77e3 \
+  --role "Contributor" \
+  --scope /subscriptions/3c7894b8-ecba-4335-88a2-7472edc5b1d6/resourceGroups/TestRG
+
+# ReadWriteGroup — Custom ReadWriteRole
+az role assignment create \
+  --assignee cdb797e9-45b7-4ccb-870f-cd54801691e8 \
+  --role "ReadWriteRole" \
+  --scope /subscriptions/3c7894b8-ecba-4335-88a2-7472edc5b1d6/resourceGroups/TestRG
+
+# ReadOnlyGroup — Reader
+az role assignment create \
+  --assignee abd53b8e-d162-46ef-b1a8-e1e1409bd3eb \
+  --role "Reader" \
+  --scope /subscriptions/3c7894b8-ecba-4335-88a2-7472edc5b1d6/resourceGroups/TestRG
+
+
+✅ This grants each group their intended permission set.
+
+✅ Step 9 – Verify Role Assignments
+az role assignment list \
+  --scope /subscriptions/3c7894b8-ecba-4335-88a2-7472edc5b1d6/resourceGroups/TestRG \
+  --output table
+
+
+You’ll see output like:
+
+PrincipalName	RoleDefinitionName	Scope
+AdminGroup	Owner	TestRG
+OwnerGroup	Contributor	TestRG
+ReadWriteGroup	ReadWriteRole	TestRG
+ReadOnlyGroup	Reader	TestRG
+🧪 Step 10 – Test Permissions
+
+Login as each user to test access:
+
+User	Group	Role	Expected Access
+adminuser@harshavardhandevops63gmail.onmicrosoft.com
+	AdminGroup	Owner	Full access
+owneruser@harshavardhandevops63gmail.onmicrosoft.com
+	OwnerGroup	Contributor	Create/Modify/Delete
+rwuser@harshavardhandevops63gmail.onmicrosoft.com
+	ReadWriteGroup	ReadWriteRole	Read & Write only
+readuser@harshavardhandevops63gmail.onmicrosoft.com
+	ReadOnlyGroup	Reader	View only
+🧹 Cleanup (Optional)
+
+To remove all created resources:
+
+az group delete --name TestRG --yes --no-wait
+
+
+To delete the custom role:
+
+az role definition delete --name "ReadWriteRole"
+
+🧾 Summary
+
+You’ve successfully:
+
+✅ Created 4 Azure AD groups
+✅ Created 4 users
+✅ Created and assigned a custom role
+✅ Verified RBAC behavior using Azure CLI
+
+This setup follows the principle of least privilege and is perfect for testing or demo purposes.
