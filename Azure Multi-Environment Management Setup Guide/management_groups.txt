@@ -1,0 +1,134 @@
+az account management-group list
+
+az account management-group create --name "RootMG" --display-name "Root Management Group"
+
+# Create child management groups
+az account management-group create --name "ProdMG" --display-name "Production" --parent "RootMG"
+az account management-group create --name "DevMG" --display-name "Development" --parent "RootMG"
+az account management-group create --name "SharedMG" --display-name "Shared Services" --parent "RootMG"
+
+
+az account management-group subscription add \
+  --name ProdMG \
+  --subscription 7726ab88-e54e-4849-a6aa-824eff05a8ff
+
+az account management-group subscription add \
+  --name DevMG \
+  --subscription f903a7b1-60a8-44bd-8ef3-d16235eaa116
+
+
+az account management-group show --name RootMG --expand
+
+az account management-group show --name ProdMG --expand
+
+
+Apply SCP-Like Policies (Azure Policy Assignments)
+
+mkdir azure-policies (In azure cli)
+cd azure-policies
+
+allowed-locations-policy.json
+{
+  "if": {
+    "not": {
+      "field": "location",
+      "in": ["eastus", "centralindia"]
+    }
+  },
+  "then": {
+    "effect": "deny"
+  }
+}
+
+deny-publicip.json
+{
+  "if": {
+    "field": "type",
+    "equals": "Microsoft.Network/publicIPAddresses"
+  },
+  "then": {
+    "effect": "deny"
+  }
+}
+
+require-tags.json
+{
+  "if": {
+    "not": {
+      "field": "tags['Environment']",
+      "exists": true
+    }
+  },
+  "then": {
+    "effect": "deny"
+  }
+}
+
+
+# Root Policy - Allowed Locations
+az policy definition create \
+  --name "AllowedLocations" \
+  --display-name "Allowed Locations" \
+  --rules allowed-locations-policy.json \
+  --mode All
+
+# Prod Policy - Deny Public IP
+az policy definition create \
+  --name "DenyPublicIP" \
+  --display-name "Deny Public IPs" \
+  --rules deny-publicip.json \
+  --mode All
+
+# Dev Policy - Require Tags
+az policy definition create \
+  --name "RequireTags" \
+  --display-name "Require Environment Tag" \
+  --rules require-tags.json \
+  --mode Indexed
+
+
+RBAC
+az account management-group list -o table
+
+az ad user list --query "[].{Name:displayName, Email:userPrincipalName}" -o table
+
+# Admin User
+az ad user show --id adminuser@harshavardhandevops63gmail.onmicrosoft.com --query id -o tsv
+
+# Owner User
+az ad user show --id owneruser@harshavardhandevops63gmail.onmicrosoft.com --query id -o tsv
+
+# Read User
+az ad user show --id readuser@harshavardhandevops63gmail.onmicrosoft.com --query id -o tsv
+
+# RW User
+az ad user show --id rwuser@harshavardhandevops63gmail.onmicrosoft.com --query id -o tsv
+
+az role assignment create \
+  --assignee adminuser@harshavardhandevops63gmail.onmicrosoft.com \
+  --role "Owner" \
+  --scope "/providers/Microsoft.Management/managementGroups/RootMG"
+
+
+az role assignment create \
+  --assignee owneruser@harshavardhandevops63gmail.onmicrosoft.com \
+  --role "Contributor" \
+  --scope "/providers/Microsoft.Management/managementGroups/ProdMG"
+
+az role assignment create \
+  --assignee rwuser@harshavardhandevops63gmail.onmicrosoft.com \
+  --role "Contributor" \
+  --scope "/providers/Microsoft.Management/managementGroups/DevMG"
+
+az role assignment create \
+  --assignee readuser@harshavardhandevops63gmail.onmicrosoft.com \
+  --role "Reader" \
+  --scope "/providers/Microsoft.Management/managementGroups/DevMG"
+
+az role assignment list --scope "/providers/Microsoft.Management/managementGroups/RootMG" -o table
+az role assignment list --scope "/providers/Microsoft.Management/managementGroups/ProdMG" -o table
+az role assignment list --scope "/providers/Microsoft.Management/managementGroups/DevMG" -o table
+
+az policy state summarize
+
+
