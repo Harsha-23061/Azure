@@ -1,0 +1,223 @@
+az group create --name TestRG --location eastus
+az ad group list --output table
+az ad group create --display-name "AdminGroup" --mail-nickname "AdminGroup"
+az ad group create --display-name "OwnerGroup" --mail-nickname "OwnerGroup"
+az ad group create --display-name "ReadWriteGroup" --mail-nickname "ReadWriteGroup"
+az ad group create --display-name "ReadOnlyGroup" --mail-nickname "ReadOnlyGroup"
+az ad group list --query "[].displayName"
+az ad signed-in-user show --query userPrincipalName -o tsv
+
+# 1️⃣ Admin user
+az ad user create \
+  --display-name "Admin User" \
+  --user-principal-name adminuser@harshavardhandevops63gmail.onmicrosoft.com \
+  --password "Admin@123!"
+
+# 2️⃣ Owner user
+az ad user create \
+  --display-name "Owner User" \
+  --user-principal-name owneruser@harshavardhandevops63gmail.onmicrosoft.com \
+  --password "Owner@123!"
+
+# 3️⃣ ReadWrite user
+az ad user create \
+  --display-name "RW User" \
+  --user-principal-name rwuser@harshavardhandevops63gmail.onmicrosoft.com \
+  --password "Secure@5678!"
+
+# 4️⃣ ReadOnly user
+az ad user create \
+  --display-name "Read User" \
+  --user-principal-name readuser@harshavardhandevops63gmail.onmicrosoft.com \
+  --password "Read@123!"
+
+
+# 1️⃣ Admin user → AdminGroup
+az ad group member add \
+  --group "AdminGroup" \
+  --member-id $(az ad user show --id adminuser@harshavardhandevops63gmail.onmicrosoft.com --query id -o tsv)
+
+# 2️⃣ Owner user → OwnerGroup
+az ad group member add \
+  --group "OwnerGroup" \
+  --member-id $(az ad user show --id owneruser@harshavardhandevops63gmail.onmicrosoft.com --query id -o tsv)
+
+# 3️⃣ RW user → ReadWriteGroup
+az ad group member add \
+  --group "ReadWriteGroup" \
+  --member-id $(az ad user show --id rwuser@harshavardhandevops63gmail.onmicrosoft.com --query id -o tsv)
+
+# 4️⃣ Read user → ReadOnlyGroup
+az ad group member add \
+  --group "ReadOnlyGroup" \
+  --member-id $(az ad user show --id readuser@harshavardhandevops63gmail.onmicrosoft.com --query id -o tsv)
+
+
+
+# Example for AdminGroup
+az ad group member list --group "AdminGroup" --query "[].displayName" -o table
+
+# Repeat for each group
+az ad group member list --group "OwnerGroup" --query "[].displayName" -o table
+az ad group member list --group "ReadWriteGroup" --query "[].displayName" -o table
+az ad group member list --group "ReadOnlyGroup" --query "[].displayName" -o table
+
+creating of custom-role
+
+cat <<EOF > readwrite.json
+{
+  "Name": "ReadWriteRole",
+  "IsCustom": true,
+  "Description": "Can read and write but not delete",
+  "Actions": [
+    "Microsoft.Resources/subscriptions/resourceGroups/read",
+    "Microsoft.Resources/deployments/*",
+    "Microsoft.Compute/*/read",
+    "Microsoft.Compute/*/write",
+    "Microsoft.Network/*/read",
+    "Microsoft.Network/*/write",
+    "Microsoft.Storage/*/read",
+    "Microsoft.Storage/*/write"
+  ],
+  "NotActions": [
+    "Microsoft.Compute/*/delete",
+    "Microsoft.Network/*/delete",
+    "Microsoft.Storage/*/delete"
+  ],
+  "AssignableScopes": [
+    "/subscriptions/3c7894b8-ecba-4335-88a2-7472edc5b1d6/resourceGroups/TestRG"
+  ]
+}
+EOF
+
+az role definition create --role-definition readwrite.json
+
+az ad group list --output table
+
+az ad group show --group AdminGroup --query id -o tsv
+az ad group show --group OwnerGroup --query id -o tsv
+az ad group show --group ReadWriteGroup --query id -o tsv
+az ad group show --group ReadOnlyGroup --query id -o tsv
+
+
+# 1️⃣ AdminGroup — Full Owner rights
+az role assignment create \
+  --assignee 4186ac78-6762-4c5d-bbf2-3b9f5fdb847b \
+  --role "Owner" \
+  --scope /subscriptions/3c7894b8-ecba-4335-88a2-7472edc5b1d6/resourceGroups/TestRG
+
+# 2️⃣ OwnerGroup — Contributor rights
+az role assignment create \
+  --assignee c3151251-9ced-4750-b4b1-c126ac0b77e3 \
+  --role "Contributor" \
+  --scope /subscriptions/3c7894b8-ecba-4335-88a2-7472edc5b1d6/resourceGroups/TestRG
+
+# 3️⃣ ReadWriteGroup — Custom ReadWriteRole
+az role assignment create \
+  --assignee cdb797e9-45b7-4ccb-870f-cd54801691e8 \
+  --role "ReadWriteRole" \
+  --scope /subscriptions/3c7894b8-ecba-4335-88a2-7472edc5b1d6/resourceGroups/TestRG
+
+# 4️⃣ ReadOnlyGroup — Reader role
+az role assignment create \
+  --assignee abd53b8e-d162-46ef-b1a8-e1e1409bd3eb \
+  --role "Reader" \
+  --scope /subscriptions/3c7894b8-ecba-4335-88a2-7472edc5b1d6/resourceGroups/TestRG
+
+
+az role assignment list \
+  --scope /subscriptions/3c7894b8-ecba-4335-88a2-7472edc5b1d6/resourceGroups/TestRG \
+  --output table
+
+updating the role
+
+cat <<EOF > readwrite.json
+{
+  "Name": "ReadWriteRole",
+  "IsCustom": true,
+  "Description": "Can read and write but not delete",
+  "Actions": [
+    "Microsoft.Resources/subscriptions/resourceGroups/read",
+    "Microsoft.Resources/subscriptions/resourceGroups/write",
+    "Microsoft.Resources/deployments/*",
+    "Microsoft.Resources/register/action",
+    "Microsoft.Compute/*/read",
+    "Microsoft.Compute/*/write",
+    "Microsoft.Network/*/read",
+    "Microsoft.Network/*/write",
+    "Microsoft.Storage/*/read",
+    "Microsoft.Storage/*/write"
+  ],
+  "NotActions": [
+    "Microsoft.Compute/*/delete",
+    "Microsoft.Network/*/delete",
+    "Microsoft.Storage/*/delete"
+  ],
+  "AssignableScopes": [
+    "/subscriptions/3c7894b8-ecba-4335-88a2-7472edc5b1d6/resourceGroups/TestRG"
+  ]
+}
+EOF
+
+
+az role definition update --role-definition readwrite.json
+
+az provider register --namespace Microsoft.Storage
+az provider register --namespace Microsoft.Compute
+az provider register --namespace Microsoft.Network
+
+
+
+
+cat <<EOF > readwrite.json
+{
+  "Name": "ReadWriteRole",
+  "IsCustom": true,
+  "Description": "Can read and write blobs and resources but not delete them",
+  "Actions": [
+    "Microsoft.Resources/subscriptions/resourceGroups/read",
+    "Microsoft.Resources/subscriptions/resourceGroups/write",
+    "Microsoft.Resources/deployments/*",
+    "Microsoft.Resources/register/action",
+    "Microsoft.Compute/*/read",
+    "Microsoft.Compute/*/write",
+    "Microsoft.Network/*/read",
+    "Microsoft.Network/*/write",
+    "Microsoft.Storage/*/read",
+    "Microsoft.Storage/*/write"
+  ],
+  "NotActions": [
+    "Microsoft.Compute/*/delete",
+    "Microsoft.Network/*/delete",
+    "Microsoft.Storage/*/delete"
+  ],
+  "DataActions": [
+    "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/read",
+    "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/write",
+    "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/add"
+  ],
+  "NotDataActions": [
+    "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/delete"
+  ],
+  "AssignableScopes": [
+    "/subscriptions/3c7894b8-ecba-4335-88a2-7472edc5b1d6/resourceGroups/TestRG"
+  ]
+}
+EOF
+
+
+
+az lock create --name "Lock-TestRG" --lock-type CanNotDelete --resource-group TestRG ==> can't delete the resource group
+
+
+
+
+
+
+
+
+
+
+
+
+
